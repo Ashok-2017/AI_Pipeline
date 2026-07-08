@@ -1,0 +1,52 @@
+# Starting point: just the Dagster app. NO Ray cluster yet — adding one is part
+# of the exercise. Pinned versions: Python 3.11, Ray 2.55.1 in the image,
+# Dagster 1.13.7. The `ray` library IS already installed in the image, so you only
+# need to add the cluster + wire it in — not install dependencies.
+#
+#   docker compose up -d --build
+#   # Dagster UI → http://localhost:3000
+#
+# YOUR JOB (see README): add Ray services here — e.g. a head and one or more
+# workers (`ray start ...`), with the GPU worker publishing the scarce `gpu_slot`
+# resource (config.yaml: gpu_slots) — and make the heavy assets run on it. When you
+# add workers, the Ray dashboard (publish :8265) is how you watch it scale.
+
+services:
+  ray-head:
+    build: .
+    image: exercise:latest
+    container_name: ray-head 
+    working_dir: /app
+    command: 
+      "ray start --port=6379 --dashboard-host=0.0.0.0 --dashboard-port=8265 --block "  
+    environment:
+      DAGSTER_HOME: /tmp/dagster
+      EXERCISE_N: "10000"     # run size; raise it to scale-test, e.g. EXERCISE_N=10000
+    shm_size: "2g"
+    ports: 
+      - "3000:3000"    # Dagster UI
+      - "6379:6379" 
+      - "8265:8265"
+    networks:
+    - ray-net
+
+  ray-worker:
+    image: exercise:latest
+    depends_on: 
+      - ray-head
+    deploy: 
+      replicas: 2
+    command: 
+      "ray start --address=ray-head:6379 --block"
+    networks:
+      - ray-net    
+
+  ray-gpu-worker:
+    image: exercise:latest
+    depends_on: 
+      - ray-head   
+    command:
+       ["bash", "/app/start-gpu-worker.sh"]
+networks:
+  ray-net:
+    driver: bridge

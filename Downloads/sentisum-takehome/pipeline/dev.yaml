@@ -1,0 +1,4 @@
+resources:
+  ray_cluster:
+    config:
+      address: "auto"
